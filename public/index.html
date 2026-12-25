@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f5ef">
+  <meta name="description" content="PHASE: C-powered four-way traffic signal timing and emergency priority simulator.">
+  <title>PHASE | Adaptive Traffic Control Lab</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a href="#dashboard" class="brand" aria-label="PHASE home">
+        <span class="brand-icon"><i></i><i></i><i></i><i></i></span>
+        <span class="brand-name">phase<span class="brand-dot">.</span><small>SIGNAL INTELLIGENCE</small></span>
+      </a>
+      <div class="side-caption">WORKSPACE</div>
+      <nav class="side-nav" aria-label="Main navigation">
+        <a href="#dashboard" class="nav-link selected"><span class="nav-ico">▦</span> Overview <span class="nav-arrow">↗</span></a>
+        <a href="#controls" class="nav-link"><span class="nav-ico">◫</span> Live controls</a>
+        <a href="#analytics" class="nav-link"><span class="nav-ico">▥</span> Signal analytics</a>
+        <a href="#history" class="nav-link"><span class="nav-ico">◷</span> Traffic history</a>
+      </nav>
+      <div class="side-caption tools-caption">ENGINE</div>
+      <div class="engine-info"><span class="code-icon">&lt;/&gt;</span><div><strong>C Core Engine</strong><small>Modules 1–5</small></div><span class="engine-light"></span></div>
+      <div class="sidebar-bottom">
+        <div class="online-indicator"><span class="pulse-dot"></span> SYSTEM OPERATIONAL</div>
+        <p>Simulation environment<br>Academic project · v1.0</p>
+      </div>
+    </aside>
+
+    <div class="workspace">
+      <div class="topbar">
+        <div class="crumbs">WORKSPACE <span>/</span> CONTROL ROOM <span>/</span> <strong>OVERVIEW</strong></div>
+        <div class="topbar-right"><span class="date-chip">LIVE MODEL · NOT REAL TRAFFIC</span><span class="avatar">P</span></div>
+      </div>
+
+      <main id="dashboard" class="main-content">
+        <div class="page-header">
+          <div>
+            <div class="eyebrow"><span class="spark"></span> INTERSECTION INTELLIGENCE PLATFORM</div>
+            <h1>Traffic, in <em>perfect sync.</em></h1>
+            <p>Model a smarter four-way intersection. Adapt signal times to traffic demand and give emergency vehicles priority.</p>
+          </div>
+          <div class="header-kicker"><span class="header-kicker-label">MODEL STATUS</span><strong><span class="green-dot"></span> <span id="engineStatus">Checking C engine…</span></strong><span>120-second fixed cycle</span></div>
+        </div>
+
+        <section class="metrics" aria-label="Simulation statistics">
+          <article class="metric"><div class="metric-label"><span>CURRENT VEHICLE COUNT</span><span class="metric-mark">↗</span></div><div class="metric-value" id="statVehicles">—</div><div class="metric-detail"><span class="detail-dot cyan"></span> Across four approaches</div></article>
+          <article class="metric"><div class="metric-label"><span>CYCLE DURATION</span><span class="metric-mark">◷</span></div><div class="metric-value">120 <small>sec</small></div><div class="metric-detail"><span class="detail-dot blue"></span> Fixed signal cycle</div></article>
+          <article class="metric"><div class="metric-label"><span>BUSIEST APPROACH</span><span class="metric-mark">⇡</span></div><div class="metric-value name-value" id="statBusiest">—</div><div class="metric-detail" id="statBusiestDesc">Waiting for C engine</div></article>
+          <article class="metric"><div class="metric-label"><span>CONTROL MODE</span><span class="metric-mark">◎</span></div><div class="metric-value mode-value" id="statMode">Adaptive</div><div class="metric-detail"><span class="detail-dot green"></span><span id="statModeDesc">Vehicle-based allocation</span></div></article>
+        </section>
+
+        <div class="primary-grid">
+          <section class="panel intersection-panel" aria-label="Live intersection simulation">
+            <div class="panel-head"><div><div class="section-label">DIGITAL TWIN / INTERSECTION 01</div><h2>Live intersection</h2></div><span class="active-badge"><span class="pulse-dot"></span> SIMULATION READY</span></div>
+            <div class="map-wrap">
+              <canvas id="junctionCanvas" width="900" height="610" role="img" aria-label="Animated top-down four-way traffic intersection with signal indicators and moving sample cars"></canvas>
+              <div class="map-corner top-left"><span class="corner-cross">✣</span> NORTH / EAST / SOUTH / WEST</div>
+              <div class="map-corner bottom-left"><span class="tiny-circle"></span> SYNTHETIC TRAFFIC MODEL</div>
+              <div class="map-corner bottom-right">TOP VIEW · NOT TO SCALE <span class="corner-marks">⌖</span></div>
+            </div>
+            <div class="live-bottom">
+              <div class="phase-details"><div class="signal-bulb" id="phaseBulb"></div><div><div class="phase-label">CURRENT GREEN SIGNAL</div><div class="phase-title"><strong id="activeLane">North</strong><span id="phaseTimeLeft">— sec remaining</span></div></div></div>
+              <div class="sim-clock"><span>ELAPSED</span><strong id="elapsedTime">00:00</strong><small> / 02:00</small></div>
+            </div>
+            <div class="phase-track" id="phaseTrack" role="progressbar" aria-label="Signal cycle progress" aria-valuemin="0" aria-valuemax="120" aria-valuenow="0"></div>
+            <div class="map-controls">
+              <div class="map-legend"><span><i class="legend-circle green-swatch"></i> Green</span><span><i class="legend-circle red-swatch"></i> Red</span><span><i class="legend-line"></i> Vehicle flow</span></div>
+              <div class="transport-controls"><label class="speed-control" for="speedSelect">SPEED <select id="speedSelect"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option></select></label><button class="icon-button" id="resetButton" title="Reset timeline" aria-label="Reset timeline">↺</button><button class="play-button" id="playButton"><span id="playIcon">▶</span> <span id="playLabel">Run simulation</span></button></div>
+            </div>
+          </section>
+
+          <aside class="controls-col">
+            <section id="controls" class="panel traffic-controls"><div class="panel-head"><div><div class="section-label">LIVE INPUT</div><h2>Traffic controls</h2></div><span class="panel-outline-icon">☷</span></div>
+              <div class="small-label">CHOOSE A SCENARIO</div>
+              <div class="scenario-group" role="group" aria-label="Traffic scenarios"><button class="scenario active" data-scenario="rush">Rush hour</button><button class="scenario" data-scenario="balanced">Balanced</button><button class="scenario" data-scenario="quiet">Late night</button></div>
+              <div class="lane-heading"><span>VEHICLES PER APPROACH</span><small>0 – 999</small></div>
+              <div class="lane-controls" id="laneControls">
+                <div class="lane-input" data-lane="0"><div class="lane-input-top"><span class="direction-mark north">N</span><label for="count0">North approach</label><input id="count0" class="lane-number" type="number" min="0" max="999" value="82" aria-label="North vehicles"></div><input class="lane-range" id="range0" type="range" min="0" max="200" value="82" aria-label="North vehicle slider"></div>
+                <div class="lane-input" data-lane="1"><div class="lane-input-top"><span class="direction-mark south">S</span><label for="count1">South approach</label><input id="count1" class="lane-number" type="number" min="0" max="999" value="24" aria-label="South vehicles"></div><input class="lane-range" id="range1" type="range" min="0" max="200" value="24" aria-label="South vehicle slider"></div>
+                <div class="lane-input" data-lane="2"><div class="lane-input-top"><span class="direction-mark east">E</span><label for="count2">East approach</label><input id="count2" class="lane-number" type="number" min="0" max="999" value="68" aria-label="East vehicles"></div><input class="lane-range" id="range2" type="range" min="0" max="200" value="68" aria-label="East vehicle slider"></div>
+                <div class="lane-input" data-lane="3"><div class="lane-input-top"><span class="direction-mark west">W</span><label for="count3">West approach</label><input id="count3" class="lane-number" type="number" min="0" max="999" value="31" aria-label="West vehicles"></div><input class="lane-range" id="range3" type="range" min="0" max="200" value="31" aria-label="West vehicle slider"></div>
+              </div>
+              <button class="optimize-button" id="optimizeButton"><span class="optimize-symbol">✦</span> Recalculate signal timing <span>→</span></button>
+              <p class="control-hint" id="engineMessage">Calculated by the C program · 10-second minimum per lane.</p>
+            </section>
+
+            <section class="panel priority-panel"><div class="priority-row"><div class="priority-mark">✚</div><div><div class="section-label priority-label">PRIORITY CONTROL</div><h3>Emergency override</h3></div><span class="override-badge" id="priorityBadge">OFF</span></div><p>Reserve a 60-second green phase for an approaching emergency vehicle.</p><label for="emergencySelect" class="priority-select-label">EMERGENCY APPROACH</label><select id="emergencySelect" class="priority-select"><option value="None">No emergency · Normal mode</option><option value="North">North approach</option><option value="South">South approach</option><option value="East">East approach</option><option value="West">West approach</option></select><div class="priority-foot"><span class="warning-icon">ⓘ</span> Demonstration only · No real signal control</div></section>
+          </aside>
+        </div>
+
+        <section class="analytics-grid" id="analytics">
+          <div class="panel timing-panel"><div class="panel-head"><div><div class="section-label">SIGNAL OPTIMIZATION / C ENGINE</div><h2>Green-time allocation</h2></div><div class="legend-caption"><i></i> Adaptive <i></i> Fixed 30s baseline</div></div><p class="panel-subtext">Watch how green time is distributed across four directions while preserving the total 120-second cycle.</p><div id="timingBars" class="timing-bars"></div><div class="allocation-foot"><span><strong id="allocatedTotal">120</strong> / 120 seconds allocated</span><span class="allocation-valid"><span class="green-dot"></span> No conflicting green phases</span></div></div>
+          <div class="panel history-panel" id="history"><div class="panel-head"><div><div class="section-label">2D ARRAY / MODULE 4</div><h2>Traffic history</h2></div><span class="history-note">4 × 3 MATRIX</span></div><p class="panel-subtext">Record vehicle counts in three time slots. The matrix is passed to the C engine.</p><div class="history-actions"><label for="slotSelect">TIME SLOT</label><select id="slotSelect"><option value="0">Morning</option><option value="1">Afternoon</option><option value="2">Evening</option></select><button id="recordButton">+ Record snapshot</button></div><div class="history-table-scroll"><table class="history-table"><thead><tr><th>Lane</th><th>Morning</th><th>Afternoon</th><th>Evening</th></tr></thead><tbody id="historyBody"></tbody></table></div><div class="history-help"><span class="history-pin">●</span> Stored in memory for this session. No database or file handling in C.</div></div>
+        </section>
+        <footer class="page-footer"><span><strong>PHASE /</strong> ADAPTIVE 4-WAY TRAFFIC SIGNAL OPTIMIZER</span><span>ACADEMIC SIMULATION · NOT A DEPLOYABLE TRAFFIC CONTROLLER</span></footer>
+      </main>
+    </div>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
