@@ -1,95 +1,56 @@
-# 🚦 PHASE — Adaptive 4-Way Traffic Signal Optimizer
-
-**A C-powered traffic signal simulation with an interactive smart-city dashboard.**
-
-PHASE helps demonstrate how a four-way intersection can adjust signal timings to traffic volume instead of giving every road the same green time. It also supports a simulated emergency priority phase and a three-slot traffic log.
-
-> **Educational model:** PHASE uses user-entered traffic counts and illustrative vehicle animations. It does not connect to road sensors or control real traffic signals.
-
-![PHASE dashboard preview](assets/dashboard-preview.png)
-
-## ✨ Features
-
-- **Live intersection visualisation:** Four-way road map, sample moving cars and green/red signals.
-- **Adaptive timing:** Allocates a 120-second cycle using vehicle counts, with at least 10 seconds per direction.
-- **Emergency priority:** Assigns 60 seconds to a selected emergency approach, then allocates the remaining time to other roads.
-- **Traffic presets:** Rush hour, balanced traffic and late night.
-- **Signal analytics:** Compare each adaptive green time against a fixed 30-second baseline.
-- **Traffic history:** Store Morning, Afternoon and Evening counts in a fixed 4 × 3 array for the current browser session.
-
-## 🛠 Tech Stack
-
-| Layer | Technology |
-| --- | --- |
-| Signal calculation | **C** — structures, pointers, arrays, strings, functions, loops |
-| Web server | **Node.js** — built-in HTTP and child-process APIs |
-| Interface | **HTML, CSS, JavaScript** — animated Canvas map |
-| Hosting | **Docker / Render** |
-
-## ⚙️ Architecture
-
-```text
-Website (inputs and animation)
-            ↓
-       Node.js API
-            ↓
-   simulation.c compiled
-            ↓
-      4 lane timings
-            ↓
-Website (map + analytics)
-```
-
-The C program performs the timing calculations. JavaScript only displays the returned plan and animates representative vehicles.
-
-## 📂 Project Structure
-
-```text
-PHASE_Traffic_Simulator/
-├── simulation.c           # C signal timing engine
-├── server.js              # Website and C integration
-├── public/
-│   ├── index.html         # Dashboard
-│   ├── styles.css         # UI styling
-│   └── app.js             # Controls and animated map
-├── Dockerfile             # Builds C when deployed
-├── tests/check.js         # Basic engine and API tests
-├── START_HERE.md          # Beginner setup and deployment
-└── PRESENTATION_GUIDE.md  # CCA and viva explanation
-```
-
-## ▶️ Run Locally
-
-Install **Node.js** and a C compiler (GCC or Clang). Open a terminal in the extracted folder:
-
-```bash
+PHASE — Adaptive Traffic Signal Optimizer
+A C-powered four-way traffic signal optimizer with an interactive web dashboard.
+PHASE explores how traffic signals can adapt to vehicle counts rather than use fixed green-light durations. It models an intersection, allocates green time based on demand, and supports emergency vehicle priority.
+<!-- After deployment, add: Live Demo: Open PHASE -->
+Features
+Animated four-way intersection with live signal countdowns.
+Adaptive green and red timings based on vehicle counts.
+Emergency override with a 60-second priority green phase.
+Fixed-time versus adaptive-time comparison.
+Morning, afternoon and evening traffic snapshots.
+Interactive traffic presets and simulation controls.
+Tech Stack
+Component
+Technology
+Simulation engine
+C
+Backend
+Node.js
+Frontend
+HTML, CSS, JavaScript, Canvas
+Deployment
+Docker, Render
+How It Works
+The C engine reserves 10 seconds of green time for each approach and distributes the remaining 80 seconds in proportion to traffic volume. Any leftover seconds from integer division go to the busiest eligible approach.
+In emergency mode, the selected approach receives 60 seconds, while the remaining three share the other 60 seconds. The total green allocation stays at 120 seconds.
+Browser → Node.js API → C executable → JSON results → Dashboard
+​
+Project Structure
+phase-traffic-optimizer/
+├── simulation.c          # Signal timing engine
+├── server.js             # Web server and C integration
+├── public/               # Dashboard and animation
+├── tests/check.js        # Automated tests
+├── assets/               # Dashboard preview
+├── Dockerfile            # Deployment configuration
+├── START_HERE.md          # Setup guide
+├── PRESENTATION_GUIDE.md  # C implementation walkthrough
+└── README.md
+​
+Run Locally
+Requires Node.js 22+ and GCC or Clang. No npm packages or database are required.
 gcc -std=c11 -Wall -Wextra -pedantic simulation.c -o simulation
 node server.js
-```
-
-Open **http://localhost:3000**.
-
-Windows with GCC: compile with `-o simulation.exe` instead. No npm installation or database is required.
-
-**Test the C program on its own:** run `./simulation`, then enter four vehicle counts, the emergency name (`None`, `North`, `South`, `East` or `West`), and twelve traffic-history values. See `PRESENTATION_GUIDE.md` for an example.
-
-## 🌐 Deploy to Render
-
-1. Upload this folder's **contents** to a new GitHub repository (keep `public/` intact; don't upload the compiled `simulation` file).
-2. In Render choose **New → Web Service**, connect the repository, and select **Docker**.
-3. Choose a suitable region and instance type, leave the root directory blank, and deploy.
-4. Render compiles the C program from the included `Dockerfile` and starts the Node server.
-
-**Live demo:** Add your real Render URL here after deployment.
-
-## 🧪 Testing
-
-```bash
+​
+Open http://localhost:3000.
+To use another port on macOS or Linux: PORT=3001 node server.js.
+Testing
+After compiling the C engine, run:
 node tests/check.js
-```
-
-The tests exercise normal, emergency, no-traffic, boundary and invalid inputs, and verify that the total green allocation remains exactly **120 seconds**.
-
-## 🎓 Project Objective
-
-Demonstrate practical use of **Modules 1–5 of Programming in C** through a clear real-world traffic-management example. This is a deterministic academic simulator, not a trained AI model or an approved real-world traffic controller.
+​
+Tests cover timing allocation, minimum green time, emergency priority, invalid inputs, traffic history and API integration.
+Project Objective
+Developed as a first-semester Programming in C project, PHASE applies functions, loops, arrays, strings, structures and pointers to a practical traffic-management problem. The C engine uses fixed-size arrays without dynamic memory allocation or file handling.
+PHASE is an educational simulation using user-entered counts and illustrative animations. It does not connect to traffic sensors, control real signals or model real-world signal clearance intervals.
+Deployment
+Deploy as a Render Web Service using the included Dockerfile. See START_HERE.md for instructions.
