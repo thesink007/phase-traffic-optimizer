@@ -1,406 +1,190 @@
-/*
- * PHASE dashboard
- * The C program decides all signal durations. This JavaScript file only
- * sends inputs, renders the results and animates a representative junction.
- */
+/* PHASE UI: the C response supplies timings, queue states and analytics.
+   The browser only sends inputs, displays results and animates the map. */
 'use strict';
-
-const NAMES = ['North', 'South', 'East', 'West'];
-const COLORS = ['#aa543a', '#86713b', '#55768b', '#806483'];
-const PHASE_ORDER = [0, 2, 1, 3]; // North, East, South, West
-const PRESETS = {
-  rush: [82, 24, 68, 31],
-  balanced: [40, 40, 40, 40],
-  quiet: [6, 2, 3, 5]
-};
-
-const state = {
-  counts: [...PRESETS.rush],
-  history: Array.from({ length: 4 }, () => [0, 0, 0]),
-  emergency: 'None',
-  plan: null,
-  clock: 0,
-  playing: false,
-  speed: 2,
-  slot: 0,
-  pending: 0
-};
+const names = ['North', 'South', 'East', 'West'];
+const colors = ['#aa543a', '#86713b', '#55768b', '#806483'];
+const slots = ['Morning', 'Afternoon', 'Evening'];
+const presets = {rush: {counts:[80,4,55,2], arrivals:[18,2,14,1]}, balanced: {counts:[40,40,40,40], arrivals:[12,12,12,12]}, quiet: {counts:[6,2,3,5], arrivals:[2,1,2,1]}};
 const $ = id => document.getElementById(id);
-const canvas = $('junctionCanvas');
-const ctx = canvas.getContext('2d');
-let toastTimer;
-let requestTimer;
-let lastFrame = performance.now();
-
+const state = {counts: [...presets.rush.counts], arrivals: [...presets.rush.arrivals], cycles:5, history: Array.from({length:4}, () => [-1,-1,-1]),
+  emergency: 'None', plan: null, clock: 0, playing: false, speed: 10, slot: 0, request: 0};
+const canvas = $('junctionCanvas'), ctx = canvas.getContext('2d');
+const W = 900, H = 610;
+const dpi = Math.min(devicePixelRatio || 1, 2);
+canvas.width = W * dpi; canvas.height = H * dpi;
+ctx.scale(dpi, dpi);
+const map = new Image(); map.src = '/junction.png';
+let toastTimer, requestTimer;
 function toast(message, error = false) {
-  const el = $('toast');
-  el.textContent = message;
-  el.className = 'toast show' + (error ? ' error' : '');
+  $('toast').textContent = message;
+  $('toast').className = 'toast show' + (error ? ' error' : '');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.className = 'toast'; }, 3500);
+  toastTimer = setTimeout(() => $('toast').className = 'toast', 3500);
 }
-function safeInt(n) { return Math.max(0, Math.min(999, Number.isFinite(Number(n)) ? Math.round(Number(n)) : 0)); }
-function showInputs() {
-  state.counts.forEach((value, i) => {
-    $('count' + i).value = value;
-    $('range' + i).value = Math.min(200, value);
-  });
+function syncInputs() {
+  state.counts.forEach((n,i) => { $('count'+i).value = n; $('range'+i).value = Math.min(200,n); });
+  state.arrivals.forEach((n,i)=>$('arrival'+i).value=n);
+  document.querySelectorAll('[data-scenario]').forEach(btn => btn.classList.toggle('active',
+    presets[btn.dataset.scenario].counts.every((n,i) => n === state.counts[i]) && presets[btn.dataset.scenario].arrivals.every((n,i)=>n===state.arrivals[i])));
 }
-function updatePresetState() {
-  document.querySelectorAll('[data-scenario]').forEach(btn => {
-    const preset = PRESETS[btn.dataset.scenario];
-    btn.classList.toggle('active', preset.every((n, i) => n === state.counts[i]));
-  });
-}
-function scheduleOptimize() {
+function stop() { state.playing = false; $('playLabel').textContent = 'Run simulation'; $('playIcon').textContent = '▶'; }
+async function optimize(record = false) {
   clearTimeout(requestTimer);
-  requestTimer = setTimeout(() => optimize(false, false), 160);
-}
-
-async function optimize(record = false, notify = true) {
-  clearTimeout(requestTimer);
-  const proposedHistory = state.history.map(row => [...row]);
-  if (record) {
-    state.counts.forEach((n, i) => { proposedHistory[i][state.slot] = n; });
-  }
-  const reqNo = ++state.pending;
-  const button = $('optimizeButton');
-  button.disabled = true;
-  $('engineMessage').textContent = 'Running the C signal optimizer…';
+  stop();
+  const req = ++state.request;
+  const recordSlot = record ? state.slot : -1;
+  $('optimizeButton').disabled = true;
+  $('engineMessage').textContent = 'Running C optimizer…';
   try {
-    const response = await fetch('/api/optimize', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ counts: state.counts, emergency: state.emergency, history: proposedHistory })
-    });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'Could not calculate signal durations');
-    if (reqNo !== state.pending) return;
-    state.plan = result;
-    state.history = result.history;
-    state.clock = 0;
-    state.playing = false;
-    $('playLabel').textContent = 'Run simulation';
-    $('playIcon').textContent = '▶';
-    $('engineMessage').textContent = 'Calculated in C · Total cycle: 120 seconds.';
+    const res = await fetch('/api/optimize', {method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({counts:state.counts, arrivals:state.arrivals, cycles:state.cycles, emergency:state.emergency, history:state.history, recordSlot})});
+    const plan = await res.json();
+    if (!res.ok) throw Error(plan.error);
+    if (req !== state.request) return;
+    displayedSecond = -1; displayedCycle = -1;
+    state.plan = plan; state.history = plan.history; state.clock = 0; stop();
     $('engineStatus').textContent = 'C engine connected';
-    renderPlan();
-    if (record) toast('Traffic counts recorded to ' + ['Morning', 'Afternoon', 'Evening'][state.slot] + '.');
-    else if (notify) toast('Signal timings recalculated by the C engine.');
-  } catch (err) {
-    if (reqNo !== state.pending) return;
-    $('engineMessage').textContent = 'Engine error — check the terminal.';
+    $('engineMessage').textContent = 'Multi-cycle timing, arrivals and queue analysis calculated in C.';
+    render();
+    if (record) toast(slots[recordSlot] + ' snapshot recorded in C.');
+  } catch (error) {
+    if (req !== state.request) return;
     $('engineStatus').textContent = 'C engine unavailable';
-    toast(err.message, true);
-  } finally {
-    if (reqNo === state.pending) button.disabled = false;
-  }
+    $('engineMessage').textContent = 'Check the server and compile the C engine.';
+    toast(error.message, true);
+  } finally { if (req === state.request) $('optimizeButton').disabled = false; }
 }
-
-function phaseEntries() {
-  if (!state.plan) return [];
-  const order = [...PHASE_ORDER];
-  const emergencyIndex = state.plan.emergencyIndex;
-  if (emergencyIndex >= 0) {
-    order.splice(order.indexOf(emergencyIndex), 1);
-    order.unshift(emergencyIndex);
-  }
-  return order.map(i => ({ index: i, seconds: state.plan.lanes[i].greenTime, color: COLORS[i] }));
-}
-function phaseAt(sec) {
-  const phases = phaseEntries();
-  let start = 0;
-  for (let p = 0; p < phases.length; p++) {
-    const phase = phases[p];
-    if (sec < start + phase.seconds || p === phases.length - 1) {
-      return { ...phase, step: p, elapsed: Math.min(phase.seconds, sec - start), remaining: Math.max(0, phase.seconds - (sec - start)) };
-    }
-    start += phase.seconds;
-  }
-  return { index: 0, seconds: 30, step: 0, elapsed: 0, remaining: 30, color: COLORS[0] };
-}
-function formatClock(sec) {
-  const n = Math.max(0, Math.floor(sec));
-  return String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0');
-}
-function renderPlan() {
-  const plan = state.plan;
-  if (!plan) return;
-  $('statVehicles').textContent = plan.totalVehicles;
-  let busiest = 0;
-  for (let i = 1; i < 4; i++) {
-    if (plan.lanes[i].vehicles > plan.lanes[busiest].vehicles) busiest = i;
-  }
-  $('statBusiest').textContent = NAMES[busiest];
-  $('statBusiestDesc').textContent = plan.lanes[busiest].vehicles + ' vehicles · ' + plan.lanes[busiest].greenTime + ' sec green';
-  $('statMode').textContent = plan.emergencyIndex >= 0 ? 'Priority' : 'Adaptive';
-  $('statModeDesc').textContent = plan.emergencyIndex >= 0 ? NAMES[plan.emergencyIndex] + ' emergency lane' : 'Vehicle-based allocation';
-  $('priorityBadge').textContent = plan.emergencyIndex >= 0 ? 'ACTIVE' : 'OFF';
-  $('priorityBadge').classList.toggle('on', plan.emergencyIndex >= 0);
-  $('allocatedTotal').textContent = plan.lanes.reduce((sum, lane) => sum + lane.greenTime, 0);
-  $('timingBars').innerHTML = plan.lanes.map((lane, i) => `
-    <div class="timing-row"><div class="timing-name"><span class="direction-mark ${lane.name.toLowerCase()}">${lane.name[0]}</span>${lane.name}</div>
-    <div class="timing-graphic"><div class="adaptive-track"><div class="adaptive-fill" style="--fill:${COLORS[i]};width:${(lane.greenTime / 90) * 100}%"></div></div>
-    <div class="fixed-track"><div class="fixed-fill"></div></div></div><div class="timing-seconds">${lane.greenTime}<small> s</small></div></div>
-  `).join('');
-  const entries = phaseEntries();
-  $('phaseTrack').innerHTML = entries.map((phase, i) => `<div class="track-part" style="width:${phase.seconds / 120 * 100}%;--phase-color:${phase.color}"><div class="track-fill" id="trackFill${i}" style="width:0%"></div></div>`).join('');
-  renderHistory();
-  renderHUD();
-}
+function cell(value) { return `<td>${value}</td>`; }
+function row(values) { return `<tr>${values.map(cell).join('')}</tr>`; }
 function renderHistory() {
-  $('historyBody').innerHTML = state.history.map((row, i) => `<tr><td><span><i class="legend-circle" style="background:${COLORS[i]}"></i>${NAMES[i]}</span></td>${row.map((n, slot) => `<td class="${slot === state.slot ? 'current-slot' : ''}">${n === 0 ? '—' : n}</td>`).join('')}</tr>`).join('');
+  const p = state.plan;
+  if (!p) return;
+  $('historyBody').innerHTML = p.history.map((r,i) => `<tr><td>${names[i]}</td>${r.map((n,s) =>
+    `<td class="${s===state.slot?'current-slot':''}">${n===-1?'—':n}</td>`).join('')}</tr>`).join('');
+  $('historyTotals').innerHTML = row(['Total', ...p.slotTotals.map(n=>n===-1?'—':n)]);
+  $('peakSlot').textContent = p.busiestSlot < 0 ? 'No snapshots yet' : 'Busiest recorded slot: ' + slots[p.busiestSlot];
+}
+function formatTime(s) { return `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`; }
+function showDifference(id,n,better,suffix) {
+  const el=$(id);
+  el.textContent=(n>0?'+':'')+n+suffix;
+  el.className=n===0?'':better?'better':'worse';
+}
+function renderComparison(p) {
+  const metrics = [['Vehicles served','served'],['Vehicles remaining','remaining'],['Mean queued time (s)','averageWait'],['Unused green time (s)','unusedGreen']];
+  $('comparisonBody').innerHTML = metrics.map(([label,key])=>row([label,p.adaptive[key],p.fixed[key]])).join('');
+  const served=p.adaptive.served-p.fixed.served;
+  const wait=Number((p.adaptive.averageWait-p.fixed.averageWait).toFixed(2));
+  showDifference('servedDelta',served,served>0,' vehicles');
+  showDifference('waitDelta',wait,wait<0,'s');
+  $('servedDeltaNote').textContent=p.fixed.served ? `${(served/p.fixed.served*100).toFixed(1)}% vs fixed baseline` : 'Fixed baseline served zero vehicles';
+  $('waitDeltaNote').textContent=wait<0?'Less accumulated waiting':wait>0?'More accumulated waiting':'Same accumulated waiting';
+  $('totalDemand').textContent=p.totalDemand;
+  $('comparisonDuration').textContent=`${p.cycles} ${p.cycles===1?'CYCLE':'CYCLES'} · ${p.duration}s`;
+  const max=Math.max(1,p.adaptive.served,p.fixed.served);
+  $('cycleComparison').innerHTML=p.comparisons.map((c,i)=>`<div class="cycle-chart-row"><span>Cycle ${i+1}</span><div>${[[c.adaptiveServed,''],[c.fixedServed,'fixed']].map(([v,cls])=>`<div class="cycle-bar ${cls}"><div><i style="width:${v/max*100}%"></i></div><b>${v}</b></div>`).join('')}</div></div>`).join('');
+}
+function render() {
+  const p=state.plan, busiest=p.lanes[p.busiestLane];
+  $('statVehicles').textContent=p.totalVehicles;
+  $('statBusiest').textContent=busiest.name;
+  $('statBusiestDesc').textContent=`${busiest.vehicles} vehicles initially`;
+  $('allocatedTotal').textContent=p.cycleSeconds;
+  $('durationLabel').textContent=' / '+formatTime(p.duration);
+  $('seek').max=p.duration;
+  renderComparison(p); renderHistory(); renderHUD();
 }
 function renderHUD() {
-  if (!state.plan) return;
-  const phase = phaseAt(state.clock);
-  $('activeLane').textContent = NAMES[phase.index];
-  $('activeLane').style.color = phase.color;
-  $('phaseTimeLeft').textContent = Math.ceil(phase.remaining) + ' sec remaining';
-  $('elapsedTime').textContent = formatClock(state.clock);
-  $('phaseBulb').style.background = '#3c815e';
-  $('phaseTrack').setAttribute('aria-valuenow', String(Math.floor(state.clock)));
-  phaseEntries().forEach((entry, i) => {
-    const part = $('trackFill' + i);
-    if (!part) return;
-    let percentage = 0;
-    if (i < phase.step) percentage = 100;
-    else if (i === phase.step) percentage = phase.elapsed / phase.seconds * 100;
-    part.style.width = percentage + '%';
-  });
-}
-
-/* ----------------- Canvas visualization ----------------- */
-const W = 900, H = 610, CX = 450, CY = 305;
-const dpi = Math.min(window.devicePixelRatio || 1, 2);
-canvas.width = Math.round(W * dpi);
-canvas.height = Math.round(H * dpi);
-ctx.setTransform(dpi, 0, 0, dpi, 0, 0);
-
-function rect(x, y, w, h, color, r = 0) {
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, r);
-  ctx.fill();
-}
-function line(x1, y1, x2, y2, color, width = 1, dash = []) {
-  ctx.beginPath(); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash);
-  ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.setLineDash([]);
-}
-function mapText(t, x, y, color = '#68645c', size = 10, weight = 700, align = 'left') {
-  ctx.fillStyle = color; ctx.font = weight + ' ' + size + 'px Helvetica Neue, Arial, sans-serif'; ctx.textAlign = align;
-  ctx.fillText(t, x, y); ctx.textAlign = 'left';
-}
-function buildingBlock(x, y, bw, bh, seed) {
-  const fill = seed % 4 === 0 ? '#cfb9a2' : seed % 3 === 0 ? '#c5c0b0' : '#d9ccba';
-  rect(x + 3, y + 6, bw, bh, '#b9b2a3', 3);
-  rect(x, y, bw, bh, fill, 3);
-  line(x + 5, y + 6, x + bw - 5, y + 6, '#f4eadc', 1);
-  if (seed % 3 === 0) {
-    rect(x + bw * .18, y + bh * .27, bw * .38, bh * .35, '#b9a994', 2);
-    rect(x + bw * .61, y + bh * .27, bw * .17, bh * .35, '#b0a18f', 2);
-  } else {
-    rect(x + bw * .18, y + bh * .25, bw * .62, bh * .45, '#c1b39f', 2);
+  const p=state.plan;
+  if (!p) return;
+  const second=Math.min(p.duration,Math.floor(state.clock)), sample=p.timeline[second];
+  const cycle=Math.min(p.cycles-1,Math.floor(second/p.cycleSeconds));
+  const phases=p.schedules[cycle];
+  const phase=phases.find(ph=>ph.index===sample.active);
+  const priority=p.emergencyIndex>=0 && cycle===0 && second<p.duration;
+  $('statMode').textContent=priority?'Priority':'Adaptive';
+  $('statModeDesc').textContent=priority?names[p.emergencyIndex]+' emergency lane':'Queue and arrival based';
+  $('priorityBadge').textContent=p.emergencyIndex<0?'OFF':priority?'ACTIVE':'COMPLETE';
+  $('priorityBadge').classList.toggle('on',priority);
+  $('currentCycle').textContent=`Cycle ${cycle+1} / ${p.cycles}`;
+  $('activeLane').textContent=phase?names[phase.index]:'Complete';
+  $('activeLane').style.color=phase?colors[phase.index]:'#3c815e';
+  $('phaseBulb').style.background=phase?'#3c815e':'#b7b0a3';
+  $('phaseTimeLeft').textContent=phase?`${Math.ceil(phase.start+phase.seconds-state.clock)} sec remaining`:'Simulation finished';
+  $('elapsedTime').textContent=formatTime(second);
+  $('seek').value=second;
+  $('phaseTrack').setAttribute('aria-valuenow',Math.min(p.cycleSeconds,second-cycle*p.cycleSeconds));
+  if(displayedCycle!==cycle){
+    displayedCycle=cycle;
+    $('allocationCycle').textContent=`Cycle ${cycle+1} of ${p.cycles}`;
+    $('timingBars').innerHTML=p.lanes.map((l,i)=>{const g=phases.find(ph=>ph.index===i).seconds;return `<div class="timing-row"><strong>${l.name}</strong><div><div class="adaptive-track"><div style="background:${colors[i]};width:${g/90*100}%"></div></div><div class="fixed-track"><div></div></div></div><strong>${g}s</strong></div>`;}).join('');
+    $('phaseTrack').innerHTML=phases.map(ph=>`<div class="track-part" style="width:${ph.seconds/p.cycleSeconds*100}%"><div class="track-fill" style="background:${colors[ph.index]}"></div></div>`).join('');
   }
+  document.querySelectorAll('.track-fill').forEach((el,i)=>{const ph=phases[i];el.style.width=`${Math.max(0,Math.min(100,(state.clock-ph.start)/ph.seconds*100))}%`;});
+  $('queueBody').innerHTML=p.lanes.map((l,i)=>row([l.name,['Light','Moderate','Heavy'][l.congestion],sample.queues[i],p.adaptive.perLane[i].served,p.adaptive.perLane[i].remaining])).join('');
 }
-function district(x, y, width, height, seed) {
-  rect(x, y, width, height, '#e3ddce', 5);
-  for (let gy = y + 10, row = 0; gy + 26 < y + height; gy += 54, row++) {
-    for (let gx = x + 13, col = 0; gx + 32 < x + width; gx += 66, col++) {
-      let type = (row * 13 + col * 17 + seed) % 13;
-      if (type === 0 || type === 7) {
-        rect(gx - 2, gy - 2, 51, 39, '#cbd4b9', 6);
-        for (let k = 0; k < 3; k++) {
-          const tx = gx + 7 + k * 14; const ty = gy + 11 + (k % 2) * 10;
-          ctx.beginPath();ctx.fillStyle='#82966e';ctx.arc(tx, ty, 5.5, 0, Math.PI * 2);ctx.fill();
-          ctx.beginPath();ctx.fillStyle='#b0bd8f';ctx.arc(tx - 1,ty - 1,2.2,0,Math.PI*2);ctx.fill();
-        }
-      } else buildingBlock(gx, gy, 48 + (type % 3), 35, type);
-    }
-  }
+/* The unchanging map is a pre-rendered illustration. Only the sample cars
+   and lamps are painted each frame, reducing unnecessary rendering work. */
+const approaches = [
+  [402,175,0,-37,Math.PI/2,5,496,185], [497,438,0,37,-Math.PI/2,5,402,430],
+  [574,263,39,0,Math.PI,7,576,357], [326,344,-39,0,0,7,324,254]
+];
+function rect(x,y,w,h,color,r=0) {
+  ctx.fillStyle=color; ctx.beginPath(); ctx.roundRect(x,y,w,h,r); ctx.fill();
 }
-function drawBackdrop() {
-  rect(0, 0, W, H, '#ede8dd');
-  for (let x = 0; x < W; x += 24) line(x, 0, x, H, '#ded8cc', .5);
-  for (let y = 0; y < H; y += 24) line(0, y, W, y, '#ded8cc', .5);
-  district(21, 24, 327, 175, 3);
-  district(552, 24, 327, 175, 8);
-  district(21, 412, 327, 176, 10);
-  district(552, 412, 327, 176, 5);
-  // Roads, with soft edges and faint center details.
-  rect(353, 0, 194, H, '#bcb7ab');
-  rect(0, 208, W, 194, '#bcb7ab');
-  rect(361, 0, 178, H, '#53554f');
-  rect(0, 216, W, 178, '#53554f');
-  rect(356, 0, 5, H, '#a4a194'); rect(539, 0, 5, H, '#a4a194');
-  rect(0, 211, W, 5, '#a4a194'); rect(0, 394, W, 5, '#a4a194');
-  // Road lane separations, stopped at the central square.
-  line(450, 0, 450, 207, '#c6b28c', 2, [13, 14]);
-  line(450, 404, 450, H, '#c6b28c', 2, [13, 14]);
-  line(0, 305, 351, 305, '#c6b28c', 2, [13, 14]);
-  line(550, 305, W, 305, '#c6b28c', 2, [13, 14]);
-  // Guidance lines inside the intersection.
-  rect(360, 216, 180, 178, '#585952');
-  line(361, 216, 539, 394, '#85877e', .7, [6, 14]);
-  line(539, 216, 361, 394, '#85877e', .7, [6, 14]);
-  line(450, 216, 450, 394, '#85877e', .9, [4, 10]);
-  line(360, 305, 540, 305, '#85877e', .9, [4, 10]);
-  // Four zebra crossings.
-  for (let k = 0; k < 10; k++) {
-    rect(369 + k * 17, 192, 10, 13, '#e3dfd4');
-    rect(369 + k * 17, 405, 10, 13, '#e3dfd4');
-    rect(337, 223 + k * 17, 12, 9, '#e3dfd4');
-    rect(551, 223 + k * 17, 12, 9, '#e3dfd4');
-  }
-  // Stop lines.
-  line(360, 188, 450, 188, '#fff8e9', 2);
-  line(450, 421, 540, 421, '#fff8e9', 2);
-  line(331, 305, 331, 394, '#fff8e9', 2);
-  line(566, 215, 566, 305, '#fff8e9', 2);
-  // North orientation marker.
-  mapText('N', 868, 42, '#544c42', 15, 800, 'center');
-  line(868, 55, 868, 77, '#8b6652', 2);
-  line(868, 55, 862, 63, '#8b6652', 2);line(868,55,874,63,'#8b6652',2);
-}
-function light(x, y, active, isPriority = false) {
-  ctx.save();
-  ctx.shadowBlur = active ? 23 : 9;
-  ctx.shadowColor = active ? '#77c78c' : '#ea8078';
-  rect(x - 13, y - 18, 26, 41, '#34352e', 7);
-  ctx.beginPath();ctx.fillStyle=active?'#70d68d':'#f27568';ctx.arc(x,y-5,6,0,Math.PI*2);ctx.fill();
-  ctx.restore();
-  ctx.beginPath();ctx.strokeStyle=active?'#62956d':'#a75148';ctx.lineWidth=2;ctx.arc(x,y-5,10,0,Math.PI*2);ctx.stroke();
-  if (isPriority) {mapText('+',x,y+16,'#ffd3cc',12,800,'center');}
-}
-function vehicle(x, y, angle, color, ambulance = false, opacity = 1) {
-  ctx.save(); ctx.translate(x,y);ctx.rotate(angle);ctx.globalAlpha=opacity;
-  ctx.shadowColor='#000000';ctx.shadowBlur=7;ctx.shadowOffsetY=3;
-  rect(-14,-8,28,16,'#363630',5);
-  ctx.shadowBlur=0;ctx.shadowOffsetY=0;
-  rect(-13,-7,26,14,ambulance?'#fff9ed':color,4);
-  rect(-3,-5,9,10,ambulance?'#9fb7bd':'#ece6da',2);
-  rect(-10,-5,5,10,ambulance?'#dce4e2':'#e7dfd0',2);
-  rect(12,-5,2,3,'#fff4c5',1);rect(12,2,2,3,'#fff4c5',1);
-  rect(-14,-5,2,3,'#e8746b',1);rect(-14,2,2,3,'#e8746b',1);
-  if (ambulance) {rect(-2,-2,5,4,'#b94940',1);rect(-.5,-3.8,2,8,'#b94940',1);}
+function car(x,y,angle,color,ambulance=false) {
+  ctx.save(); ctx.translate(x,y); ctx.rotate(angle);
+  rect(-15,-8,30,16,'#35342e',5); rect(-13,-7,26,14,ambulance?'#fff9ed':color,4);
+  rect(-3,-5,9,10,'#e4dfd4',2); rect(-11,-5,5,10,'#d8d0c0',2);
+  if(ambulance){rect(-3,-1,7,2,'#b64945');rect(-1,-3,3,6,'#b64945');}
   ctx.restore();
 }
-function roadLabel(x, y, name, count, color) {
-  rect(x - 56,y - 12,112,25,'#35342fec',6);
-  ctx.strokeStyle='#a7a196';ctx.lineWidth=.8;ctx.strokeRect(x-55,y-11,110,23);
-  rect(x - 50,y - 4,5,8,color,2);
-  mapText(name, x - 40,y+3,'#f8f2e7',10,800);
-  mapText(String(count),x+45,y+3,'#fff9ee',11,800,'right');
-}
-function drawTraffic(time) {
-  if (!state.plan) return;
-  const phase = phaseAt(time);
-  const cars = state.plan.lanes;
-  const def = [
-    { x: 402, y: 175, dx: 0, dy: -37, rotation: Math.PI/2, max: 5 },
-    { x: 497, y: 438, dx: 0, dy: 37, rotation: -Math.PI/2, max: 5 },
-    { x: 574, y: 263, dx: 39, dy: 0, rotation: Math.PI, max: 7 },
-    { x: 326, y: 344, dx: -39, dy: 0, rotation: 0, max: 7 }
-  ];
-  cars.forEach((lane, i) => {
-    const spot = def[i];
-    const active = phase.index === i;
-    const waiting = Math.min(spot.max, Math.ceil(lane.vehicles / 24));
-    const visible = Math.max(0, waiting - (active ? 1 : 0));
-    for (let j = 0; j < visible; j++) {
-      const x = spot.x + spot.dx * j;
-      const y = spot.y + spot.dy * j;
-      if (x>9 && x<890 && y>5 && y<605) vehicle(x,y,spot.rotation,COLORS[i],false,.84);
+function draw() {
+  if (!map.complete || !map.naturalWidth) return;
+  ctx.drawImage(map,0,0,W,H);
+  const p=state.plan;
+  if (!p) return;
+  const sample=p.timeline[Math.min(p.duration,Math.floor(state.clock))];
+  approaches.forEach(([x,y,dx,dy,angle,max,lx,ly],i)=>{
+    const green=sample.active===i, count=sample.queues[i];
+    for(let j=0;j<Math.min(max,Math.ceil(count/24));j++) car(x+dx*j,y+dy*j,angle,colors[i]);
+    if(green && count>0){
+      const progress=(state.clock%7)/7;
+      car(i===2?935-progress*975:i===3?-35+progress*975:x,i===0?-35+progress*680:i===1?645-progress*680:y,angle,colors[i],p.emergencyIndex===i && state.clock<p.cycleSeconds);
     }
-    if (active && lane.vehicles > 0) {
-      const numMoving = Math.min(4, Math.max(1,Math.round(lane.vehicles/36)));
-      for (let k = 0; k < numMoving; k++) {
-        const progress = ((phase.elapsed / 7 + k / numMoving) % 1);
-        const x = i===2 ? 935-progress*975 : i===3 ? -35+progress*975 : spot.x;
-        const y = i===0 ? -35+progress*680 : i===1 ? 645-progress*680 : spot.y;
-        if (x>8 && x<890 && y>6 && y<604) {
-          const ambulance = i === state.plan.emergencyIndex && k === 0;
-          vehicle(x,y,spot.rotation,COLORS[i],ambulance,.96);
-        }
-      }
-    }
+    rect(lx-13,ly-18,26,38,'#34352e',7);
+    ctx.beginPath();ctx.fillStyle=green?'#70d68d':'#f27568';ctx.arc(lx,ly-5,7,0,Math.PI*2);ctx.fill();
+    if(p.emergencyIndex===i && state.clock<p.cycleSeconds){ctx.fillStyle='#ffd3cc';ctx.font='bold 12px Arial';ctx.fillText('+',lx-4,ly+15);}
   });
-  // Signals correspond exactly to the one active C-calculated phase.
-  light(496,185,phase.index===0, state.plan.emergencyIndex===0);
-  light(402,430,phase.index===1, state.plan.emergencyIndex===1);
-  light(576,357,phase.index===2, state.plan.emergencyIndex===2);
-  light(324,254,phase.index===3, state.plan.emergencyIndex===3);
-  roadLabel(450,94,'NORTH',cars[0].vehicles,COLORS[0]);
-  roadLabel(450,521,'SOUTH',cars[1].vehicles,COLORS[1]);
-  roadLabel(115,251,'WEST',cars[3].vehicles,COLORS[3]);
-  roadLabel(785,354,'EAST',cars[2].vehicles,COLORS[2]);
-  mapText('CONTROLLED JUNCTION',450,312,'#d1c9bb',9,800,'center');
+  const labels=[[450,94],[450,521],[785,354],[115,251]];
+  labels.forEach(([x,y],i)=>{
+    rect(x-58,y-13,116,26,'#35342f',6);rect(x-51,y-4,5,8,colors[i],2);
+    ctx.fillStyle='#f8f2e7';ctx.font='bold 11px Arial';ctx.fillText(names[i].toUpperCase(),x-40,y+4);
+    ctx.textAlign='right';ctx.fillText(sample.queues[i],x+48,y+4);ctx.textAlign='left';
+  });
 }
-function drawMap(time) {
-  ctx.save();
-  ctx.setTransform(dpi,0,0,dpi,0,0);
-  ctx.clearRect(0,0,W,H);
-  drawBackdrop();
-  if (state.plan) drawTraffic(time);
-  ctx.restore();
-}
-function frame(now) {
-  const dt = Math.min((now - lastFrame) / 1000, .15);
-  lastFrame = now;
-  if (state.playing && state.plan) {
-    state.clock += dt * state.speed;
-    if (state.clock >= state.plan.cycleSeconds) {
-      state.clock = 0;
-      toast('One full 120-second signal cycle completed.');
-    }
-    renderHUD();
+let last=performance.now(), displayedSecond=-1, displayedCycle=-1;
+function frame(now){
+  if(state.playing && state.plan){
+    state.clock=Math.min(state.plan.duration,state.clock+Math.min((now-last)/1000,.15)*state.speed);
+    if(state.clock===state.plan.duration){stop();$('playLabel').textContent='Run again';toast('Simulation complete. Compare the C-calculated results.');}
+    if(Math.floor(state.clock)!==displayedSecond){displayedSecond=Math.floor(state.clock);renderHUD();}
   }
-  drawMap(state.clock);
-  requestAnimationFrame(frame);
+  last=now;draw();requestAnimationFrame(frame);
 }
-
-/* ----------------- User interaction ----------------- */
-for (let i = 0; i < 4; i++) {
-  $('range' + i).addEventListener('input', event => {
-    state.counts[i] = safeInt(event.target.value);
-    showInputs(); updatePresetState(); scheduleOptimize();
-  });
-  $('count' + i).addEventListener('change', event => {
-    state.counts[i] = safeInt(event.target.value);
-    showInputs(); updatePresetState(); scheduleOptimize();
-  });
+for(let i=0;i<4;i++){
+  function change(value){state.counts[i]=Math.max(0,Math.min(999,Math.round(Number(value)||0)));syncInputs();clearTimeout(requestTimer);requestTimer=setTimeout(()=>optimize(),160);}
+  $('arrival'+i).addEventListener('change',e=>{state.arrivals[i]=Math.max(0,Math.min(60,Math.round(Number(e.target.value)||0)));syncInputs();optimize();});
+  $('range'+i).addEventListener('input',e=>change(e.target.value));$('count'+i).addEventListener('change',e=>change(e.target.value));
 }
-document.querySelectorAll('[data-scenario]').forEach(button => {
-  button.addEventListener('click', () => {
-    state.counts = [...PRESETS[button.dataset.scenario]];
-    showInputs(); updatePresetState(); optimize(false, false);
-  });
-});
-$('emergencySelect').addEventListener('change', event => {
-  state.emergency = event.target.value;
-  optimize(false, true);
-});
-$('optimizeButton').addEventListener('click', () => optimize(false, true));
-$('slotSelect').addEventListener('change', event => {
-  state.slot = Number(event.target.value);
-  renderHistory();
-});
-$('recordButton').addEventListener('click', () => optimize(true, false));
-$('speedSelect').addEventListener('change', event => { state.speed = Number(event.target.value); });
-$('playButton').addEventListener('click', () => {
-  if (!state.plan) return toast('Waiting for the C engine.', true);
-  state.playing = !state.playing;
-  $('playLabel').textContent = state.playing ? 'Pause simulation' : 'Resume simulation';
-  $('playIcon').textContent = state.playing ? 'Ⅱ' : '▶';
-});
-$('resetButton').addEventListener('click', () => {
-  state.playing = false; state.clock = 0;
-  $('playLabel').textContent = 'Run simulation';
-  $('playIcon').textContent = '▶';
-  renderHUD();
-  toast('Timeline reset. Traffic counts are unchanged.');
-});
-showInputs();
-updatePresetState();
-optimize(false, false);
-requestAnimationFrame(frame);
+document.querySelectorAll('[data-scenario]').forEach(b=>b.onclick=()=>{state.counts=[...presets[b.dataset.scenario].counts];state.arrivals=[...presets[b.dataset.scenario].arrivals];syncInputs();optimize();});
+$('emergencySelect').onchange=e=>{state.emergency=e.target.value;optimize();};
+$('optimizeButton').onclick=()=>optimize();
+$('recordButton').onclick=()=>optimize(true);
+$('slotSelect').onchange=e=>{state.slot=+e.target.value;renderHistory();};
+$('cyclesSelect').onchange=e=>{state.cycles=+e.target.value;optimize();};
+$('seek').oninput=e=>{if(state.plan){stop();state.clock=+e.target.value;renderHUD();}};
+$('speedSelect').onchange=e=>state.speed=+e.target.value;
+$('playButton').onclick=()=>{if(!state.plan)return;if(state.clock>=state.plan.duration){state.clock=0;renderHUD();}state.playing=!state.playing;$('playLabel').textContent=state.playing?'Pause simulation':'Resume simulation';$('playIcon').textContent=state.playing?'Ⅱ':'▶';};
+$('resetButton').onclick=()=>{stop();state.clock=0;renderHUD();};
+syncInputs();optimize();requestAnimationFrame(frame);

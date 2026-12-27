@@ -27,14 +27,14 @@
       <div class="engine-info"><span class="code-icon">&lt;/&gt;</span><div><strong>C Core Engine</strong><small>Modules 1–5</small></div><span class="engine-light"></span></div>
       <div class="sidebar-bottom">
         <div class="online-indicator"><span class="pulse-dot"></span> SYSTEM OPERATIONAL</div>
-        <p>Simulation environment<br>Academic project · v1.0</p>
+        <p>Simulation environment<br>Academic project · v3.0</p>
       </div>
     </aside>
 
     <div class="workspace">
       <div class="topbar">
         <div class="crumbs">WORKSPACE <span>/</span> CONTROL ROOM <span>/</span> <strong>OVERVIEW</strong></div>
-        <div class="topbar-right"><span class="date-chip">LIVE MODEL · NOT REAL TRAFFIC</span><span class="avatar">P</span></div>
+        <div class="topbar-right"><span class="date-chip">MODEL · NOT REAL TRAFFIC</span><span class="avatar">P</span></div>
       </div>
 
       <main id="dashboard" class="main-content">
@@ -44,12 +44,12 @@
             <h1>Traffic, in <em>perfect sync.</em></h1>
             <p>Model a smarter four-way intersection. Adapt signal times to traffic demand and give emergency vehicles priority.</p>
           </div>
-          <div class="header-kicker"><span class="header-kicker-label">MODEL STATUS</span><strong><span class="green-dot"></span> <span id="engineStatus">Checking C engine…</span></strong><span>120-second fixed cycle</span></div>
+          <div class="header-kicker"><span class="header-kicker-label">MODEL STATUS</span><strong><span class="green-dot"></span> <span id="engineStatus">Checking C engine…</span></strong><span>120-second model cycle</span></div>
         </div>
 
         <section class="metrics" aria-label="Simulation statistics">
-          <article class="metric"><div class="metric-label"><span>CURRENT VEHICLE COUNT</span><span class="metric-mark">↗</span></div><div class="metric-value" id="statVehicles">—</div><div class="metric-detail"><span class="detail-dot cyan"></span> Across four approaches</div></article>
-          <article class="metric"><div class="metric-label"><span>CYCLE DURATION</span><span class="metric-mark">◷</span></div><div class="metric-value">120 <small>sec</small></div><div class="metric-detail"><span class="detail-dot blue"></span> Fixed signal cycle</div></article>
+          <article class="metric"><div class="metric-label"><span>INITIAL VEHICLE COUNT</span><span class="metric-mark">↗</span></div><div class="metric-value" id="statVehicles">—</div><div class="metric-detail"><span class="detail-dot cyan"></span> At the start of the simulation</div></article>
+          <article class="metric"><div class="metric-label"><span>CYCLE DURATION</span><span class="metric-mark">◷</span></div><div class="metric-value">120 <small>sec</small></div><div class="metric-detail"><span class="detail-dot blue"></span> Per signal cycle</div></article>
           <article class="metric"><div class="metric-label"><span>BUSIEST APPROACH</span><span class="metric-mark">⇡</span></div><div class="metric-value name-value" id="statBusiest">—</div><div class="metric-detail" id="statBusiestDesc">Waiting for C engine</div></article>
           <article class="metric"><div class="metric-label"><span>CONTROL MODE</span><span class="metric-mark">◎</span></div><div class="metric-value mode-value" id="statMode">Adaptive</div><div class="metric-detail"><span class="detail-dot green"></span><span id="statModeDesc">Vehicle-based allocation</span></div></article>
         </section>
@@ -65,37 +65,49 @@
             </div>
             <div class="live-bottom">
               <div class="phase-details"><div class="signal-bulb" id="phaseBulb"></div><div><div class="phase-label">CURRENT GREEN SIGNAL</div><div class="phase-title"><strong id="activeLane">North</strong><span id="phaseTimeLeft">— sec remaining</span></div></div></div>
-              <div class="sim-clock"><span>ELAPSED</span><strong id="elapsedTime">00:00</strong><small> / 02:00</small></div>
+              <div class="sim-clock"><span>ELAPSED</span><strong id="elapsedTime">00:00</strong><small id="durationLabel"> / 10:00</small></div>
             </div>
             <div class="phase-track" id="phaseTrack" role="progressbar" aria-label="Signal cycle progress" aria-valuemin="0" aria-valuemax="120" aria-valuenow="0"></div>
-            <div class="map-controls">
+            <div class="seek-row"><label for="seek">Timeline <strong id="currentCycle">Cycle 1 / 5</strong></label><input type="range" id="seek" min="0" max="600" value="0" step="1" aria-label="Jump to model second"></div><div class="map-controls">
               <div class="map-legend"><span><i class="legend-circle green-swatch"></i> Green</span><span><i class="legend-circle red-swatch"></i> Red</span><span><i class="legend-line"></i> Vehicle flow</span></div>
-              <div class="transport-controls"><label class="speed-control" for="speedSelect">SPEED <select id="speedSelect"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option></select></label><button class="icon-button" id="resetButton" title="Reset timeline" aria-label="Reset timeline">↺</button><button class="play-button" id="playButton"><span id="playIcon">▶</span> <span id="playLabel">Run simulation</span></button></div>
+              <div class="transport-controls"><label class="speed-control" for="speedSelect">SPEED <select id="speedSelect"><option value="1">1×</option><option value="2">2×</option><option value="5">5×</option><option value="10" selected>10×</option><option value="30">30×</option><option value="60">60×</option></select></label><button class="icon-button" id="resetButton" title="Reset timeline" aria-label="Reset timeline">↺</button><button class="play-button" id="playButton"><span id="playIcon">▶</span> <span id="playLabel">Run simulation</span></button></div>
             </div>
           </section>
 
           <aside class="controls-col">
             <section id="controls" class="panel traffic-controls"><div class="panel-head"><div><div class="section-label">LIVE INPUT</div><h2>Traffic controls</h2></div><span class="panel-outline-icon">☷</span></div>
               <div class="small-label">CHOOSE A SCENARIO</div>
-              <div class="scenario-group" role="group" aria-label="Traffic scenarios"><button class="scenario active" data-scenario="rush">Rush hour</button><button class="scenario" data-scenario="balanced">Balanced</button><button class="scenario" data-scenario="quiet">Late night</button></div>
-              <div class="lane-heading"><span>VEHICLES PER APPROACH</span><small>0 – 999</small></div>
+              <div class="scenario-group" role="group" aria-label="Traffic scenarios"><button class="scenario active" data-scenario="rush">Uneven rush</button><button class="scenario" data-scenario="balanced">Balanced</button><button class="scenario" data-scenario="quiet">Late night</button></div>
+              <div class="lane-heading"><span>INITIAL QUEUE PER APPROACH</span><small>0 – 999</small></div>
               <div class="lane-controls" id="laneControls">
-                <div class="lane-input" data-lane="0"><div class="lane-input-top"><span class="direction-mark north">N</span><label for="count0">North approach</label><input id="count0" class="lane-number" type="number" min="0" max="999" value="82" aria-label="North vehicles"></div><input class="lane-range" id="range0" type="range" min="0" max="200" value="82" aria-label="North vehicle slider"></div>
-                <div class="lane-input" data-lane="1"><div class="lane-input-top"><span class="direction-mark south">S</span><label for="count1">South approach</label><input id="count1" class="lane-number" type="number" min="0" max="999" value="24" aria-label="South vehicles"></div><input class="lane-range" id="range1" type="range" min="0" max="200" value="24" aria-label="South vehicle slider"></div>
-                <div class="lane-input" data-lane="2"><div class="lane-input-top"><span class="direction-mark east">E</span><label for="count2">East approach</label><input id="count2" class="lane-number" type="number" min="0" max="999" value="68" aria-label="East vehicles"></div><input class="lane-range" id="range2" type="range" min="0" max="200" value="68" aria-label="East vehicle slider"></div>
-                <div class="lane-input" data-lane="3"><div class="lane-input-top"><span class="direction-mark west">W</span><label for="count3">West approach</label><input id="count3" class="lane-number" type="number" min="0" max="999" value="31" aria-label="West vehicles"></div><input class="lane-range" id="range3" type="range" min="0" max="200" value="31" aria-label="West vehicle slider"></div>
+                <div class="lane-input" data-lane="0"><div class="lane-input-top"><span class="direction-mark north">N</span><label for="count0">North approach</label><input id="count0" class="lane-number" type="number" min="0" max="999" value="80" aria-label="North vehicles"></div><input class="lane-range" id="range0" type="range" min="0" max="200" value="80" aria-label="North vehicle slider"></div>
+                <div class="lane-input" data-lane="1"><div class="lane-input-top"><span class="direction-mark south">S</span><label for="count1">South approach</label><input id="count1" class="lane-number" type="number" min="0" max="999" value="4" aria-label="South vehicles"></div><input class="lane-range" id="range1" type="range" min="0" max="200" value="4" aria-label="South vehicle slider"></div>
+                <div class="lane-input" data-lane="2"><div class="lane-input-top"><span class="direction-mark east">E</span><label for="count2">East approach</label><input id="count2" class="lane-number" type="number" min="0" max="999" value="55" aria-label="East vehicles"></div><input class="lane-range" id="range2" type="range" min="0" max="200" value="55" aria-label="East vehicle slider"></div>
+                <div class="lane-input" data-lane="3"><div class="lane-input-top"><span class="direction-mark west">W</span><label for="count3">West approach</label><input id="count3" class="lane-number" type="number" min="0" max="999" value="2" aria-label="West vehicles"></div><input class="lane-range" id="range3" type="range" min="0" max="200" value="2" aria-label="West vehicle slider"></div>
               </div>
+              <div class="arrival-settings"><div class="lane-heading"><span>NEW ARRIVALS PER 120s</span><small>0 – 60 per lane</small></div><div class="arrival-grid">
+                <label>North<input id="arrival0" type="number" min="0" max="60" value="18"></label><label>South<input id="arrival1" type="number" min="0" max="60" value="2"></label><label>East<input id="arrival2" type="number" min="0" max="60" value="14"></label><label>West<input id="arrival3" type="number" min="0" max="60" value="1"></label>
+              </div><label class="cycle-control" for="cyclesSelect">Simulation length<select id="cyclesSelect"><option value="1">1 cycle · 2 min</option><option value="3">3 cycles · 6 min</option><option value="5" selected>5 cycles · 10 min</option><option value="10">10 cycles · 20 min</option></select></label></div>
               <button class="optimize-button" id="optimizeButton"><span class="optimize-symbol">✦</span> Recalculate signal timing <span>→</span></button>
               <p class="control-hint" id="engineMessage">Calculated by the C program · 10-second minimum per lane.</p>
             </section>
 
-            <section class="panel priority-panel"><div class="priority-row"><div class="priority-mark">✚</div><div><div class="section-label priority-label">PRIORITY CONTROL</div><h3>Emergency override</h3></div><span class="override-badge" id="priorityBadge">OFF</span></div><p>Reserve a 60-second green phase for an approaching emergency vehicle.</p><label for="emergencySelect" class="priority-select-label">EMERGENCY APPROACH</label><select id="emergencySelect" class="priority-select"><option value="None">No emergency · Normal mode</option><option value="North">North approach</option><option value="South">South approach</option><option value="East">East approach</option><option value="West">West approach</option></select><div class="priority-foot"><span class="warning-icon">ⓘ</span> Demonstration only · No real signal control</div></section>
+            <section class="panel priority-panel"><div class="priority-row"><div class="priority-mark">✚</div><div><div class="section-label priority-label">PRIORITY CONTROL</div><h3>Emergency override</h3></div><span class="override-badge" id="priorityBadge">OFF</span></div><p>Place the selected approach first for 60 seconds in cycle 1. Later cycles return to normal adaptive timing.</p><label for="emergencySelect" class="priority-select-label">EMERGENCY APPROACH</label><select id="emergencySelect" class="priority-select"><option value="None">No emergency · Normal mode</option><option value="North">North approach</option><option value="South">South approach</option><option value="East">East approach</option><option value="West">West approach</option></select><div class="priority-foot"><span class="warning-icon">ⓘ</span> Demonstration only · No real signal control</div></section>
           </aside>
         </div>
 
         <section class="analytics-grid" id="analytics">
-          <div class="panel timing-panel"><div class="panel-head"><div><div class="section-label">SIGNAL OPTIMIZATION / C ENGINE</div><h2>Green-time allocation</h2></div><div class="legend-caption"><i></i> Adaptive <i></i> Fixed 30s baseline</div></div><p class="panel-subtext">Watch how green time is distributed across four directions while preserving the total 120-second cycle.</p><div id="timingBars" class="timing-bars"></div><div class="allocation-foot"><span><strong id="allocatedTotal">120</strong> / 120 seconds allocated</span><span class="allocation-valid"><span class="green-dot"></span> No conflicting green phases</span></div></div>
-          <div class="panel history-panel" id="history"><div class="panel-head"><div><div class="section-label">2D ARRAY / MODULE 4</div><h2>Traffic history</h2></div><span class="history-note">4 × 3 MATRIX</span></div><p class="panel-subtext">Record vehicle counts in three time slots. The matrix is passed to the C engine.</p><div class="history-actions"><label for="slotSelect">TIME SLOT</label><select id="slotSelect"><option value="0">Morning</option><option value="1">Afternoon</option><option value="2">Evening</option></select><button id="recordButton">+ Record snapshot</button></div><div class="history-table-scroll"><table class="history-table"><thead><tr><th>Lane</th><th>Morning</th><th>Afternoon</th><th>Evening</th></tr></thead><tbody id="historyBody"></tbody></table></div><div class="history-help"><span class="history-pin">●</span> Stored in memory for this session. No database or file handling in C.</div></div>
+          <div class="panel timing-panel"><div class="panel-head"><div><div class="section-label">SIGNAL OPTIMIZATION / C ENGINE</div><h2>Green-time allocation</h2><span class="cycle-label" id="allocationCycle">Cycle 1 of 5</span></div><div class="legend-caption"><i></i> Adaptive <i></i> Fixed 30s baseline</div></div><p class="panel-subtext">Updated at each cycle boundary from the current queues and expected arrivals. All durations are even, with at least 10 seconds per approach.</p><div id="timingBars" class="timing-bars"></div><div class="allocation-foot"><span><strong id="allocatedTotal">120</strong> / 120 seconds allocated</span><span class="allocation-valid"><span class="green-dot"></span> One approach green at a time</span></div></div>
+          <div class="panel history-panel" id="history"><div class="panel-head"><div><div class="section-label">2D ARRAY / MODULE 4</div><h2>Traffic history</h2></div><span class="history-note">4 × 3 MATRIX</span></div><p class="panel-subtext">Record counts in three time slots. C updates the matrix and calculates each slot total.</p><div class="history-actions"><label for="slotSelect">TIME SLOT</label><select id="slotSelect"><option value="0">Morning</option><option value="1">Afternoon</option><option value="2">Evening</option></select><button id="recordButton">+ Record snapshot</button></div><div class="history-table-scroll"><table class="history-table"><thead><tr><th>Lane</th><th>Morning</th><th>Afternoon</th><th>Evening</th></tr></thead><tbody id="historyBody"></tbody><tfoot id="historyTotals"></tfoot></table></div><div class="history-help"><span class="history-pin">●</span> Session only · <strong id="peakSlot">No snapshots yet</strong></div></div>
+        </section>
+        <section class="panel comparison-panel" id="comparison">
+          <div class="panel-head"><div><div class="section-label">QUEUE SIMULATION / C ENGINE</div><h2>Adaptive vs. fixed timing</h2></div><span class="history-note" id="comparisonDuration">5 CYCLES · 600s</span></div>
+          <p class="panel-subtext">End-of-run results. Both methods receive identical initial queues and evenly spaced new arrivals. Adaptive timing recalculates each cycle; fixed timing uses four 30-second phases without priority override. One vehicle departs every two green seconds. No real traffic data is used.</p>
+          <div class="comparison-insights"><div><span>THROUGHPUT DIFFERENCE</span><strong id="servedDelta">—</strong><small id="servedDeltaNote">Adaptive vs fixed</small></div><div><span>MEAN QUEUED TIME DIFFERENCE</span><strong id="waitDelta">—</strong><small id="waitDeltaNote">Adaptive vs fixed</small></div><div><span>VEHICLE DEMAND</span><strong id="totalDemand">—</strong><small>Initial queues + all arrivals</small></div></div>
+          <div class="comparison-scroll"><table class="history-table comparison-table"><thead><tr><th>Metric</th><th>Adaptive / priority</th><th>Fixed baseline</th></tr></thead><tbody id="comparisonBody"></tbody></table></div>
+          <p class="panel-subtext" id="comparisonNote">Mean queued time is total vehicle-seconds of waiting divided by all vehicles introduced over the simulation, including vehicles still queued at the end. It is not the eventual waiting time of every vehicle.</p>
+          <h3 class="cycle-chart-title">Cumulative vehicles served by cycle</h3><div class="cycle-chart-legend"><span>Adaptive / priority</span><span>Fixed baseline</span></div><div id="cycleComparison" class="cycle-comparison"></div>
+          <div class="comparison-scroll"><table class="history-table comparison-table"><thead><tr><th>Approach</th><th>Initial congestion</th><th>Queue now</th><th>Served at end</th><th>Remaining at end</th></tr></thead><tbody id="queueBody"></tbody></table></div>
         </section>
         <footer class="page-footer"><span><strong>PHASE /</strong> ADAPTIVE 4-WAY TRAFFIC SIGNAL OPTIMIZER</span><span>ACADEMIC SIMULATION · NOT A DEPLOYABLE TRAFFIC CONTROLLER</span></footer>
       </main>
